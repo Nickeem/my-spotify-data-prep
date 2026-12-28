@@ -30,6 +30,16 @@ def test_artist_name_must_match_exactly(stats):
     assert stats.get_artist_listening_time('P!nk (Live)') == 650
 
 
-def test_has_history(stats):
-    assert stats.has_history(*YEAR)
-    assert not stats.has_history(date(2024, 1, 1), date(2024, 12, 31))
+@pytest.mark.parametrize('last_play, expected', [
+    ('2025-02-17T12:00:00Z', False),
+    ('2025-12-31T12:00:00Z', False),  # the export could have been made that day
+    ('2026-01-01T02:00:00Z', False),  # still December 31 in Barbados
+    ('2026-01-01T12:00:00Z', True),
+])
+def test_full_history_needs_plays_after_the_range(make_stats, last_play, expected):
+    stats = make_stats([('2025-01-10T12:00:00Z', 1000, 'A'), (last_play, 1000, 'A')])
+    assert stats.has_full_history(*YEAR) is expected
+
+
+def test_full_history_needs_plays_in_the_range(stats):
+    assert not stats.has_full_history(date(2024, 1, 1), date(2024, 12, 31))
