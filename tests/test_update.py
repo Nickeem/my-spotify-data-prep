@@ -1,0 +1,111 @@
+import json
+from datetime import date
+
+import pytest
+import requests
+from conftest import FakeResponse
+from pocketbase.errors import ClientResponseError
+
+import SpotifyStatsModel as model_module
+from Config import Config
+from UpdateSpotifyStats import image_url, simplify_top_artists, update_all
+
+LINK = {'spotify': 'link'}
+ARTIST = {'name': 'A', 'id': '1', 'external_urls': LINK, 'images': []}
+TRACK = {'name': 'T', 'id': '2', 'external_urls': LINK, 'artists': [ARTIST],
+         'album': {'images': [{'url': 'big'}], 'release_date': '2020'}}
+
+
+class FakePocketBase:
+    '''Stores records in memory. Updates fail with error_status if the record is missing.'''
+    def __init__(self, records, error_status=404):
+        self.records = records
+        self.error_status = error_status
+        self.admins = self
+
+    is_valid = True
+
+    def auth_with_password(self, email, password):
+        return self
+
+    def collection(self, name):
+        return self
+
+    def update(self, record_id, body):
+        if record_id not in self.records:
+            raise ClientResponseError('error', status=self.error_status)
+        self.records[record_id] = body
+
+    def create(self, body):
+        self.records[body['id']] = body
+
+
+@pytest.fixture
+def make_model(monkeypatch):
+    def make(pocketbase, record_ids=None):
+        monkeypatch.setattr(model_module, 'PocketBase', lambda address: pocketbase)
+        return model_module.SpotifyStatsModel('url', 'stats', 'email', 'password', record_ids)
+    return make
+
+
+@pytest.fixture
+def spotify(monkeypatch):
+    monkeypatch.setattr(requests, 'post', lambda *a, **k: FakeResponse(200, {'access_token': 'A', 'expires_in': 3600}))
+    monkeypatch.setattr(requests, 'get', lambda url, **k: FakeResponse(
+        200, {'items': [ARTIST if url.endswith('artists') else TRACK]}))
+
+
+def test_missing_records_are_created_with_their_id(make_model):
+    records = {}
+    model = make_model(FakePocketBase(records))
+    model.update_stat('total_ms_listened', 5)
+    model.update_stat('total_ms_listened', 6)
+    record_id = model_module.DEFAULT_RECORD_IDS['total_ms_listened']
+    assert list(records) == [record_id]
+    assert json.loads(records[record_id]['value']) == {'total_ms_listened': 6}
+
+
+def test_other_errors_do_not_create_records(make_model):
+    records = {}
+    with pytest.raises(ClientResponseError):
+        make_model(FakePocketBase(records, error_status=403)).update_stat('total_ms_listened', 5)
+    assert records == {}
+
+
+def test_updates_every_stat(make_stats, make_model, spotify):
+    records = {}
+    stats = make_stats([('2025-06-01T12:00:00Z', 1000, 'A')])
+    assert update_all(stats, make_model(FakePocketBase(records)), date(2026, 5, 1)) == []
+    assert set(records) == set(model_module.DEFAULT_RECORD_IDS.values())
+
+
+def test_last_year_is_skipped_without_history(make_stats, make_model, spotify):
+    records = {}
+    stats = make_stats([('2025-06-01T12:00:00Z', 1000, 'A')])
+    assert update_all(stats, make_model(FakePocketBase(records)), date(2027, 1, 1)) == []
+    assert len(records) == 4
+
+
+def test_spotify_failure_does_not_block_history_stats(make_stats, make_model, monkeypatch):
+    monkeypatch.setattr(requests, 'post', lambda *a, **k: FakeResponse(503))
+    records = {}
+    stats = make_stats([('2025-06-01T12:00:00Z', 1000, 'A')])
+    failed = update_all(stats, make_model(FakePocketBase(records)), date(2026, 5, 1))
+    assert failed == ['top_5_songs_recent', 'top_5_artists_recent']
+    assert len(records) == 5
+
+
+def test_missing_images_and_removed_fields():
+    assert [image_url([{'url': 'a'}, {'url': 'b'}], i) for i in range(3)] == ['a', 'b', 'b']
+    artist = simplify_top_artists([ARTIST])[0]
+    assert artist['artist_image_64'] is None
+    assert artist['artist_followers'] is None
+
+
+def test_record_ids_from_config(tmp_path):
+    path = tmp_path / 'config.ini'
+    path.write_text('[PocketBase_Records]\ntotal_ms_listened = abc\n')
+    assert Config(str(path)).get_record_ids(model_module.DEFAULT_RECORD_IDS) == {'total_ms_listened': 'abc'}
+    path.write_text('[PocketBase_Records]\ntotal_typo = abc\n')
+    with pytest.raises(ValueError, match='total_typo'):
+        Config(str(path)).get_record_ids(model_module.DEFAULT_RECORD_IDS)

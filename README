@@ -15,6 +15,10 @@ pocketbase_url = <>
 pocketbase_collection_name = <>
 
 
+# Optional: override the PocketBase record ID of a stat. The names and defaults are in SpotifyStatsModel.py
+[PocketBase_Records]
+total_ms_listened = <>
+
 [Vault]
 vault_url = <>
 vault_token = <>
@@ -43,3 +47,12 @@ Requires Python 3.11 or later.
     python UpdateSpotifyStats.py --config config.ini
 
 Spotify authorizations last 6 months. Run SpotifyLogin.py again when the script asks for it.
+
+Missing PocketBase records are created automatically. Each stat updates independently: if any fail,
+the rest still update and the script exits with code 1.
+
+## Development
+
+    pip install -r requirements-dev.txt
+    ruff check .
+    pytest

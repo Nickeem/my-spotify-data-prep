@@ -1,5 +1,6 @@
+import logging
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
 
 import requests
@@ -15,6 +16,8 @@ REFRESH_TOKEN_LIFETIME = timedelta(days=180)
 REAUTHORIZE_WARNING = timedelta(days=14)
 
 LOGIN_HINT = "Run 'python SpotifyLogin.py' to authorize the app again."
+
+logger = logging.getLogger(__name__)
 
 
 class SpotifyAuthError(Exception):
@@ -56,7 +59,7 @@ class SpotifyAuth:
 
     def exchange_code(self, code):
         '''Exchanges a single-use authorization code for tokens and stores them.'''
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         tokens = self._request_token({
             "grant_type": "authorization_code",
             "code": code,
@@ -72,10 +75,10 @@ class SpotifyAuth:
 
         access_token = self._get('spotify_access_token')
         expiration = self._get('spotify_access_token_expiration')
-        if access_token and expiration:
-            # Refresh a minute early so the token does not expire mid-run
-            if datetime.fromisoformat(expiration) > datetime.now(timezone.utc) + timedelta(minutes=1):
-                return access_token
+        # Refresh a minute early so the token does not expire mid-run
+        cutoff = datetime.now(UTC) + timedelta(minutes=1)
+        if access_token and expiration and datetime.fromisoformat(expiration) > cutoff:
+            return access_token
 
         return self.refresh_access_token()
 
@@ -92,7 +95,7 @@ class SpotifyAuth:
         return tokens["access_token"]
 
     def _save_tokens(self, tokens, extra=None):
-        expiration = datetime.now(timezone.utc) + timedelta(seconds=tokens["expires_in"])
+        expiration = datetime.now(UTC) + timedelta(seconds=tokens["expires_in"])
         values = {
             'spotify_access_token': tokens["access_token"],
             'spotify_access_token_expiration': expiration.isoformat(),
@@ -137,5 +140,5 @@ class SpotifyAuth:
         if not authorized_at:
             return
         expires = datetime.fromisoformat(authorized_at) + REFRESH_TOKEN_LIFETIME
-        if expires - datetime.now(timezone.utc) < REAUTHORIZE_WARNING:
-            print(f"Warning: Spotify authorization expires on {expires.date()}. {LOGIN_HINT}")
+        if expires - datetime.now(UTC) < REAUTHORIZE_WARNING:
+            logger.warning("Spotify authorization expires on %s. %s", expires.date(), LOGIN_HINT)

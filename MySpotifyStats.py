@@ -1,11 +1,13 @@
-import requests
 import os
+from datetime import date
+
 import pandas as pd
-from datetime import datetime
-from typing import Union
+
 from Config import Config
-from SpotifyAuth import SpotifyAuth, REQUEST_TIMEOUT
+from SpotifyApi import spotify_get
+from SpotifyAuth import SpotifyAuth
 from VaultConfig import VaultConfig
+
 
 class MySpotifyStats:
     streaming_history_path = None # Path to the Spotify streaming history files 
@@ -38,18 +40,10 @@ class MySpotifyStats:
     
 
     def get_top_item(self, token, content_type, time_range='short_term', limit=5):
-        # This function retrieves the user's top tracks from Spotify.
-        url = f"https://api.spotify.com/v1/me/top/{content_type}?time_range={time_range}&limit={limit}"
-        headers = {
-            "Authorization": f"Bearer {token}",
-        }
+        # This function retrieves the user's top tracks or artists from Spotify.
+        params = {'time_range': time_range, 'limit': limit}
+        return spotify_get(f'me/top/{content_type}', token, params).get('items')
 
-        response = requests.get(url, headers=headers, timeout=REQUEST_TIMEOUT)
-        if response.status_code == 200:
-            return response.json().get("items")
-        else:
-            raise Exception(f"Failed to retrieve top {content_type} (HTTP {response.status_code}): {response.text[:200]}")
-        
     def get_top_tracks(self, token, time_range='short_term', limit=5):
         # This function retrieves the user's top tracks from Spotify.
         return self.get_top_item(token, 'tracks', time_range, limit)
@@ -74,27 +68,15 @@ class MySpotifyStats:
         
         '''
 
-        # This function searches for an artist on Spotify by name.
-        url = f"https://api.spotify.com/v1/search?q={artist_name}&type=artist&limit=1"
-        headers = {
-            "Authorization": f"Bearer {token}",
-        }
-
-        response = requests.get(url, headers=headers, timeout=REQUEST_TIMEOUT)
-        if response.status_code == 200:
-            artist_obj = response.json().get("artists", {}).get("items", [])
-        else:
-            raise Exception("Failed to search for artist. Check your token and permissions.")
-        
+        params = {'q': artist_name, 'type': 'artist', 'limit': 1}
+        artist_obj = spotify_get('search', token, params).get('artists', {}).get('items', [])
         return artist_obj[0] if artist_obj else None
-
-        
 
     def has_history(self, range_start, range_end) -> bool:
         # True if the export contains any plays between the two dates (inclusive)
         return bool(self.streaming_history_df['ts_day_bb'].between(range_start, range_end).any())
 
-    def get_total_listening(self, range_start: Union[str, datetime.date, pd.Timestamp]=None, range_end: Union[str, datetime.date, pd.Timestamp]=None) -> int:
+    def get_total_listening(self, range_start: date | None=None, range_end: date | None=None) -> int:
         # Work on a copy of the DataFrame to avoid modifying the original
         df_copy = self.streaming_history_df.copy()
 
@@ -106,7 +88,7 @@ class MySpotifyStats:
         total_listening_ms = df_copy['ms_played'].sum()
         return int(total_listening_ms)
     
-    def get_total_listening_by_month(self, year: int=None) -> dict:
+    def get_total_listening_by_month(self, year: int | None=None) -> dict:
         # Work on a copy of the DataFrame to avoid modifying the original
         df_copy = self.streaming_history_df.copy()
 
@@ -122,7 +104,7 @@ class MySpotifyStats:
         listening_month_df.index = listening_month_df.index.astype(str)  # Convert the index to string format
         return listening_month_df.to_dict()
 
-    def get_average_listening(self, range_start: Union[str, datetime.date, pd.Timestamp]=None, range_end: Union[str, datetime.date, pd.Timestamp]=None) -> float:
+    def get_average_listening(self, range_start: date | None=None, range_end: date | None=None) -> float:
         # Work on a copy of the DataFrame to avoid modifying the original
         df_copy = self.streaming_history_df.copy()
 
@@ -135,11 +117,14 @@ class MySpotifyStats:
             return 0.0
 
         total_listening_ms = df_copy['ms_played'].sum()
-        total_days = (df_copy['ts_day_bb'].max() - df_copy['ts_day_bb'].min()).days + 1
+        if range_start is None or range_end is None:
+            range_start, range_end = df_copy['ts_day_bb'].min(), df_copy['ts_day_bb'].max()
+        # Count every day in the range, including days without any plays
+        total_days = (range_end - range_start).days + 1
         average_listening_ms = total_listening_ms / total_days if total_days > 0 else 0
         return float(average_listening_ms)
 
-    def get_hour_listened(self, range_start: Union[str, datetime.date, pd.Timestamp]=None, range_end: Union[str, datetime.date, pd.Timestamp]=None):
+    def get_hour_listened(self, range_start: date | None=None, range_end: date | None=None):
         # Work on a copy of the DataFrame to avoid modifying the original
         df_copy = self.streaming_history_df.copy()
 
@@ -156,7 +141,7 @@ class MySpotifyStats:
         return listening_hour_df.to_dict()
     
 
-    def get_artist_listening_time(self, artist_name, range_start: Union[str, datetime.date, pd.Timestamp]=None, range_end: Union[str, datetime.date, pd.Timestamp]=None) -> int:
+    def get_artist_listening_time(self, artist_name, range_start: date | None=None, range_end: date | None=None) -> int:
         '''
         This function retrieves the total listening time for a specific artist within a specified date range.
         
@@ -178,7 +163,7 @@ class MySpotifyStats:
             df_copy = df_copy.loc[mask]
 
         # Filter the DataFrame for the specified artist
-        mask = df_copy['master_metadata_album_artist_name'].str.match(artist_name, case=False, na=False)
+        mask = df_copy['master_metadata_album_artist_name'].str.casefold() == artist_name.casefold()
         df_artist = df_copy.loc[mask]
 
         # Calculate total listening time in minutes
