@@ -45,12 +45,13 @@ def simplify_top_artists(top_artists):
         artist_id = artist['id']
         # artist link
         artist_link = artist['external_urls']['spotify']
-        #artist genres
-        artist_genres = ', '.join(artist['genres'])
+        # Spotify no longer returns genres, popularity or followers for all apps
+        # artist genres
+        artist_genres = ', '.join(artist.get('genres') or [])
         # artist popularity
-        artist_popularity = artist['popularity']
+        artist_popularity = artist.get('popularity')
         # artist followers
-        artist_followers = artist['followers']['total']
+        artist_followers = (artist.get('followers') or {}).get('total')
         # artist image 640 x 640
         artist_image_640 = artist['images'][0]['url']
         # artist image 300 x 300
@@ -91,7 +92,7 @@ vault_token = config.get_config_value('Vault', 'vault_token')
 pocketbase_secret_path = config.get_config_value('Vault', 'pocketbase_secret_path')
 vault_spotify_api_path = config.get_config_value('Vault', 'vault_spotify_api_path')
 mount_point = config.get_config_value('Vault', 'mount_point')
-verify_tls = False
+verify_tls = config.get_verify_tls()
 
 vault = VaultConfig(vault_url, vault_token, verify_tls)
 
@@ -110,7 +111,10 @@ stats_model = SpotifyStatsModel(pocketbase_url, collection_name, admin_email, ad
 # get dates for beginning of last year and end of last year
 start_date = dt.date(dt.datetime.now().year - 1, 1, 1)
 end_date = dt.date(dt.datetime.now().year - 1, 12, 31)
-year = int(dt.datetime.now().year - 1)
+# without plays for last year, keep the published stats instead of overwriting them with 0
+has_last_year = stats.has_history(start_date, end_date)
+if not has_last_year:
+    print(f"Warning: no streaming history for {start_date.year}. Skipping last year's stats. Request a new export from Spotify.")
 token = stats.get_access_token()
 
 # # update total minutes listened to
@@ -118,12 +122,14 @@ total_ms_listened = stats.get_total_listening()
 stats_model.update_total_ms_listened(total_ms_listened)
 
 # update total minutes listened to last year
-total_ms_listened_last_year = stats.get_total_listening(start_date, end_date)
-stats_model.update_total_ms_listened_last_year(total_ms_listened_last_year)
+if has_last_year:
+    total_ms_listened_last_year = stats.get_total_listening(start_date, end_date)
+    stats_model.update_total_ms_listened_last_year(total_ms_listened_last_year)
 
 # # update average minutes listened to
-average_ms_listened = stats.get_average_listening(start_date, end_date)
-stats_model.update_average_ms_listened(average_ms_listened)
+if has_last_year:
+    average_ms_listened = stats.get_average_listening(start_date, end_date)
+    stats_model.update_average_ms_listened(average_ms_listened)
 
 # update top 5 songs listened to
 top_5_songs_recent_raw = stats.get_top_tracks(token)
@@ -140,5 +146,6 @@ month_over_month_listening_stats = stats.get_total_listening_by_month()
 stats_model.update_mom_ly_ms_listened(month_over_month_listening_stats)
 
 # # update listening clock for the year
-listening_clock = stats.get_hour_listened(start_date, end_date)
-stats_model.update_listening_clock_ly(listening_clock)
+if has_last_year:
+    listening_clock = stats.get_hour_listened(start_date, end_date)
+    stats_model.update_listening_clock_ly(listening_clock)

@@ -21,3 +21,25 @@ vault_token = <>
 pocketbase_secret_path = <>
 vault_spotify_api_path = <>
 mount_point = <>
+# Optional: true (default), false, or the path to a CA certificate file
+verify_tls = true
+
+### Vault secret for the Spotify API (vault_spotify_api_path)
+
+Create the secret with these keys before the first login:
+spotify_client_id, spotify_client_secret, spotify_redirect_uri
+
+The redirect URI must match one registered in the Spotify dashboard.
+Use http://127.0.0.1:8000/callback (Spotify does not allow localhost).
+
+The login adds and maintains the token keys. spotify_client_code is no longer used.
+
+## Usage
+
+Requires Python 3.11 or later.
+
+    pip install -r requirements.txt
+    python SpotifyLogin.py --config config.ini
+    python UpdateSpotifyStats.py --config config.ini
+
+Spotify authorizations last 6 months. Run SpotifyLogin.py again when the script asks for it.
