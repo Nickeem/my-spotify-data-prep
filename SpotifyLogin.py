@@ -1,5 +1,6 @@
 '''Authorizes the app with Spotify and stores the tokens in Vault. Needed every 6 months.'''
 import argparse
+import socket
 import webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -31,7 +32,10 @@ def wait_for_redirect(redirect_uri):
         def log_message(self, *args):
             pass  # The default log would print the authorization code
 
-    with HTTPServer((target.hostname, target.port), Handler) as server:
+    class Server(HTTPServer):
+        address_family = socket.AF_INET6 if ':' in target.hostname else socket.AF_INET
+
+    with Server((target.hostname, target.port), Handler) as server:
         server.timeout = LOGIN_TIMEOUT
         server.handle_timeout = lambda: result.setdefault('timed_out', True)
         while not result:
@@ -47,7 +51,12 @@ def read_code(query, state):
     if params.get('state') != [state]:
         raise SpotifyAuthError("The login response does not match this request. Run the login again.")
     if 'code' not in params:
-        raise SpotifyAuthError(f"Spotify login failed: {params.get('error', ['no code returned'])[0]}")
+        error = params.get('error', ['no code returned'])[0]
+        hint = ''
+        if error == 'server_error':
+            hint = (" This error comes from Spotify. Try again, then check in the Spotify dashboard that the app is "
+                    "active, its owner has Premium, and your account is allowed to use it.")
+        raise SpotifyAuthError(f"Spotify login failed: {error}.{hint}")
     return params['code'][0]
 
 
@@ -64,7 +73,7 @@ def login(auth):
     print(f"Open this URL to authorize the app:\n\n{url}\n")
     webbrowser.open(url)
 
-    if target.scheme == 'http' and target.hostname == '127.0.0.1' and target.port:
+    if target.scheme == 'http' and target.hostname in ('127.0.0.1', '::1') and target.port:
         query = wait_for_redirect(auth.redirect_uri)
     else:
         redirected = input("After approving, paste the full URL you were redirected to: ")
