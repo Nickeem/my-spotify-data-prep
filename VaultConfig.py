@@ -1,5 +1,6 @@
 import hvac
 
+
 class VaultConfig:
     def __init__(self, vault_url, vault_token, verify_tls=True):
         self.VAULT_CLIENT = hvac.Client(
