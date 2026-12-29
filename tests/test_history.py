@@ -20,6 +20,14 @@ def test_totals(stats):
     assert stats.get_hour_listened(*YEAR) == {8: 1650, 22: 2000}
 
 
+def test_exact_duplicates_count_once(make_stats):
+    row = ('2025-01-10T12:00:00Z', 1000, 'A')
+    stats = make_stats([row, row, ('2025-01-10T12:00:00Z', 1000, 'B')])
+    assert stats.get_total_listening() == stats.get_total_listening(*YEAR) == 2000
+    assert stats.get_total_listening_by_month() == {'2025-01-31': 2000}
+    assert stats.get_hour_listened(*YEAR) == {8: 2000}
+
+
 def test_average_uses_every_day_in_the_range(stats):
     assert stats.get_average_listening(*YEAR) == 10
     assert stats.get_average_listening(date(2020, 1, 1), date(2020, 12, 31)) == 0
