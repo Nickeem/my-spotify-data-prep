@@ -101,7 +101,7 @@ def main():
     try:
         login(auth)
     except SpotifyAuthError as error:
-        raise SystemExit(f"Error: {error}")
+        raise SystemExit(f"Error: {error}") from None
     print("Spotify authorization saved to Vault. It lasts 6 months.")
 
 

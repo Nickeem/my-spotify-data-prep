@@ -1,3 +1,4 @@
+'''Calls the Spotify Web API.'''
 import logging
 import time
 

@@ -1,3 +1,4 @@
+'''Saves the stats to PocketBase, one record per stat.'''
 import json
 import logging
 
