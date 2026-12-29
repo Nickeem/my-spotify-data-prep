@@ -6,7 +6,9 @@ import requests
 from conftest import FakeResponse
 from pocketbase.errors import ClientResponseError
 
+import MySpotifyStats as stats_module
 import SpotifyStatsModel as model_module
+import UpdateSpotifyStats as update_module
 from Config import Config
 from UpdateSpotifyStats import image_url, simplify_top_artists, update_all
 
@@ -16,6 +18,12 @@ TRACK = {'name': 'T', 'id': '2', 'external_urls': LINK, 'artists': [ARTIST],
          'album': {'images': [{'url': 'big'}], 'release_date': '2020'}}
 # covers all of 2025 but only part of 2026
 HISTORY = [('2025-06-01T12:00:00Z', 1000, 'A'), ('2026-02-17T12:00:00Z', 1000, 'A')]
+
+
+class FixedDate(date):
+    @classmethod
+    def today(cls):
+        return cls(2026, 5, 1)
 
 
 class FakePocketBase:
@@ -86,7 +94,8 @@ def test_last_year_is_skipped_without_full_history(make_stats, make_model, spoti
     stats = make_stats(HISTORY)
     assert update_all(stats, make_model(FakePocketBase(records)), date(2027, 1, 1)) == []
     ids = model_module.DEFAULT_RECORD_IDS
-    skipped = {ids[label] for label in ('total_ms_listened_last_year', 'average_ms_listened', 'listening_clock_ly')}
+    skipped = {ids[label] for label in (
+        'total_ms_listened_last_year', 'average_ms_listened', 'listening_clock_ly', 'weekday_hours_ly')}
     assert set(records) == set(ids.values()) - skipped
 
 
@@ -96,7 +105,29 @@ def test_spotify_failure_does_not_block_history_stats(make_stats, make_model, mo
     stats = make_stats(HISTORY)
     failed = update_all(stats, make_model(FakePocketBase(records)), date(2026, 5, 1))
     assert failed == ['top_5_songs_recent', 'top_5_artists_recent']
-    assert len(records) == 5
+    assert len(records) == len(model_module.DEFAULT_RECORD_IDS) - 2
+
+
+def test_dry_run_prints_stats_without_connecting(make_stats, tmp_path, monkeypatch, capsys):
+    make_stats(HISTORY)  # writes the export and a config file without Vault or PocketBase settings
+
+    def fail(*args, **kwargs):
+        raise AssertionError('a dry run must not connect')
+
+    monkeypatch.setattr(stats_module, 'VaultConfig', fail)
+    for name in ('VaultConfig', 'SpotifyStatsModel'):
+        monkeypatch.setattr(update_module, name, fail)
+    for name in ('get', 'post'):
+        monkeypatch.setattr(requests, name, fail)
+    monkeypatch.setattr('sys.argv', ['UpdateSpotifyStats.py', '--config', str(tmp_path / 'config.ini'), '--dry-run'])
+    monkeypatch.setattr(update_module.dt, 'date', FixedDate)
+    update_module.main()
+
+    printed = {}
+    for line in capsys.readouterr().out.splitlines():
+        printed.update(json.loads(line))
+    assert set(printed) == set(model_module.DEFAULT_RECORD_IDS) - set(update_module.SPOTIFY_API_STATS)
+    assert printed['total_ms_listened'] == 2000
 
 
 def test_missing_images_and_removed_fields():

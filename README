@@ -51,6 +51,21 @@ Spotify authorizations last 6 months. Run SpotifyLogin.py again when the script 
 Missing PocketBase records are created automatically. Each stat updates independently: if any fail,
 the rest still update and the script exits with code 1.
 
+### Dry run
+
+    python UpdateSpotifyStats.py --dry-run
+
+Prints each stat from the export as one line of JSON, without saving anything. It does not connect to Vault,
+Spotify or PocketBase, so it skips the top_5 stats and does not test those connections.
+
+## Stats
+
+The top list, yearly, streak and weekday stats (ListeningAnalysis.py) ignore exact duplicate rows. A song counts as
+played after 30 seconds, but listening time includes shorter plays. Podcasts are only included in weekday_hours_ly.
+In the yearly stats, "complete" is false if the export does not cover the whole year.
+
+Last year's stats are skipped until the export contains plays after December 31.
+
 ## Development
 
     pip install -r requirements-dev.txt
