@@ -71,15 +71,16 @@ def update_all(stats, stats_model, today):
         'top_5_artists_recent': lambda: simplify_top_artists(stats.get_top_artists(get_token())),
         'mom_ly_ms_listened': stats.get_total_listening_by_month,
     }
-    if stats.has_history(start_date, end_date):
+    if stats.has_full_history(start_date, end_date):
         updates.update({
             'total_ms_listened_last_year': lambda: stats.get_total_listening(start_date, end_date),
             'average_ms_listened': lambda: stats.get_average_listening(start_date, end_date),
             'listening_clock_ly': lambda: stats.get_hour_listened(start_date, end_date),
         })
     else:
-        # keep the published stats instead of overwriting them with 0
-        logger.warning("No streaming history for %s. Skipping last year's stats. Request a new export from Spotify.",
+        # keep the published stats instead of overwriting them with 0 or a partial year
+        logger.warning("Streaming history for %s is missing or incomplete. Skipping last year's stats. "
+                       "Request a new export from Spotify.",
                        start_date.year)
 
     failed = []

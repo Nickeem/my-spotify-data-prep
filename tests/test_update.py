@@ -14,6 +14,8 @@ LINK = {'spotify': 'link'}
 ARTIST = {'name': 'A', 'id': '1', 'external_urls': LINK, 'images': []}
 TRACK = {'name': 'T', 'id': '2', 'external_urls': LINK, 'artists': [ARTIST],
          'album': {'images': [{'url': 'big'}], 'release_date': '2020'}}
+# covers all of 2025 but only part of 2026
+HISTORY = [('2025-06-01T12:00:00Z', 1000, 'A'), ('2026-02-17T12:00:00Z', 1000, 'A')]
 
 
 class FakePocketBase:
@@ -74,22 +76,24 @@ def test_other_errors_do_not_create_records(make_model):
 
 def test_updates_every_stat(make_stats, make_model, spotify):
     records = {}
-    stats = make_stats([('2025-06-01T12:00:00Z', 1000, 'A')])
+    stats = make_stats(HISTORY)
     assert update_all(stats, make_model(FakePocketBase(records)), date(2026, 5, 1)) == []
     assert set(records) == set(model_module.DEFAULT_RECORD_IDS.values())
 
 
-def test_last_year_is_skipped_without_history(make_stats, make_model, spotify):
+def test_last_year_is_skipped_without_full_history(make_stats, make_model, spotify):
     records = {}
-    stats = make_stats([('2025-06-01T12:00:00Z', 1000, 'A')])
+    stats = make_stats(HISTORY)
     assert update_all(stats, make_model(FakePocketBase(records)), date(2027, 1, 1)) == []
-    assert len(records) == 4
+    ids = model_module.DEFAULT_RECORD_IDS
+    skipped = {ids[label] for label in ('total_ms_listened_last_year', 'average_ms_listened', 'listening_clock_ly')}
+    assert set(records) == set(ids.values()) - skipped
 
 
 def test_spotify_failure_does_not_block_history_stats(make_stats, make_model, monkeypatch):
     monkeypatch.setattr(requests, 'post', lambda *a, **k: FakeResponse(503))
     records = {}
-    stats = make_stats([('2025-06-01T12:00:00Z', 1000, 'A')])
+    stats = make_stats(HISTORY)
     failed = update_all(stats, make_model(FakePocketBase(records)), date(2026, 5, 1))
     assert failed == ['top_5_songs_recent', 'top_5_artists_recent']
     assert len(records) == 5

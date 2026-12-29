@@ -72,9 +72,11 @@ class MySpotifyStats:
         artist_obj = spotify_get('search', token, params).get('artists', {}).get('items', [])
         return artist_obj[0] if artist_obj else None
 
-    def has_history(self, range_start, range_end) -> bool:
-        # True if the export contains any plays between the two dates (inclusive)
-        return bool(self.streaming_history_df['ts_day_bb'].between(range_start, range_end).any())
+    def has_full_history(self, range_start, range_end) -> bool:
+        # True if the export contains plays between the two dates (inclusive) and continues past the end.
+        # A play on the last day is not enough, because the export could have been made during that day.
+        days = self.streaming_history_df['ts_day_bb']
+        return bool(days.between(range_start, range_end).any() and days.max() > range_end)
 
     def get_total_listening(self, range_start: date | None=None, range_end: date | None=None) -> int:
         # Work on a copy of the DataFrame to avoid modifying the original
