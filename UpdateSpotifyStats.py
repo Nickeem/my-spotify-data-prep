@@ -1,3 +1,4 @@
+'''Calculates every stat and saves it to PocketBase. Use --dry-run to print the stats instead.'''
 import argparse
 import datetime as dt
 import functools

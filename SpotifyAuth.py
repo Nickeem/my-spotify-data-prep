@@ -1,3 +1,4 @@
+'''Gets, refreshes and stores the Spotify tokens.'''
 import logging
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -133,7 +134,8 @@ class SpotifyAuth:
             raise SpotifyAuthError(f"Spotify rejected the authorization code. {LOGIN_HINT}")
         if error == "invalid_client":
             raise SpotifyAuthError("Spotify rejected the client ID or client secret. Check the values in Vault.")
-        raise SpotifyAuthError(f"Spotify token request failed (HTTP {response.status_code}, error: {error}). Try again later.")
+        raise SpotifyAuthError(
+            f"Spotify token request failed (HTTP {response.status_code}, error: {error}). Try again later.")
 
     def _warn_if_authorization_expiring(self):
         authorized_at = self._get('spotify_authorized_at')
