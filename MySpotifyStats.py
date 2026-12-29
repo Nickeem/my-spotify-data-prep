@@ -1,9 +1,11 @@
 import os
 from datetime import date
+from functools import cached_property
 
 import pandas as pd
 
 from Config import Config
+from ListeningAnalysis import ListeningAnalysis
 from SpotifyApi import spotify_get
 from SpotifyAuth import SpotifyAuth
 from VaultConfig import VaultConfig
@@ -13,9 +15,12 @@ class MySpotifyStats:
     streaming_history_path = None # Path to the Spotify streaming history files 
 
 
-    def __init__(self, config_file, vault_url, vault_token, vault_spotify_api_path, mount_point, verify_tls=True):
-        vault = VaultConfig(vault_url, vault_token, verify_tls)
-        self.auth = SpotifyAuth(vault, vault_spotify_api_path, mount_point)
+    def __init__(self, config_file, vault_url=None, vault_token=None, vault_spotify_api_path=None, mount_point=None,
+                 verify_tls=True):
+        # The Vault settings are only needed for the stats that use the Spotify API
+        self.vault_settings = (vault_url, vault_token, verify_tls)
+        self.vault_spotify_api_path = vault_spotify_api_path
+        self.mount_point = mount_point
         self.CONFIG_FILE = config_file # Path to the config file. Config file should be in the same directory as this script.
         self.config = Config(self.CONFIG_FILE)
         self.setup()
@@ -38,6 +43,15 @@ class MySpotifyStats:
         self.streaming_history_df['ts_day_bb'] = self.streaming_history_df['ts_bb'].dt.date 
 
     
+
+    @cached_property
+    def auth(self):
+        # Reads the Spotify secrets from Vault the first time a token is needed
+        return SpotifyAuth(VaultConfig(*self.vault_settings), self.vault_spotify_api_path, self.mount_point)
+
+    @cached_property
+    def analysis(self):
+        return ListeningAnalysis(self.streaming_history_df)
 
     def get_top_item(self, token, content_type, time_range='short_term', limit=5):
         # This function retrieves the user's top tracks or artists from Spotify.
