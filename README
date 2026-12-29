@@ -60,9 +60,9 @@ Spotify or PocketBase, so it skips the top_5 stats and does not test those conne
 
 ## Stats
 
-The top list, yearly, streak and weekday stats (ListeningAnalysis.py) ignore exact duplicate rows. A song counts as
-played after 30 seconds, but listening time includes shorter plays. Podcasts are only included in weekday_hours_ly.
-In the yearly stats, "complete" is false if the export does not cover the whole year.
+Exact duplicate rows in the export are counted once in every stat. In the stats from ListeningAnalysis.py, a song counts
+as played after 30 seconds, but listening time includes shorter plays. Of these, only
+weekday_hours_ly includes podcasts. In the yearly stats, "complete" is false if the export does not cover the whole year.
 
 Last year's stats are skipped until the export contains plays after December 31.
 

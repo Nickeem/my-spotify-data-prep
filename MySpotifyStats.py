@@ -36,6 +36,8 @@ class MySpotifyStats:
 
         # stremaing history df
         self.streaming_history_df = pd.concat([pd.read_json(f) for f in self.streaming_history_files], ignore_index=True)
+        # The export repeats some rows exactly. Count them once
+        self.streaming_history_df = self.streaming_history_df.drop_duplicates(ignore_index=True)
 
         # Convert the 'ts' column to datetime and add 'ts_bb' column
         self.streaming_history_df['ts'] = pd.to_datetime(self.streaming_history_df['ts'])

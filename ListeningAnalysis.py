@@ -19,9 +19,10 @@ class ListeningAnalysis:
     def __init__(self, history):
         '''
         Parameters:
-        history (DataFrame): The export, with the ts_bb and ts_day_bb columns added by MySpotifyStats.
+        history (DataFrame): The export, as loaded by MySpotifyStats: without duplicate rows, and with the
+            ts_bb and ts_day_bb columns.
         '''
-        self.history = history.drop_duplicates()
+        self.history = history
         # Podcasts and other plays without an artist are left out of the music stats
         music = self.history.rename(columns=COLUMNS).dropna(subset=['artist'])
         self.music = music.assign(year=music['ts_bb'].dt.year)
